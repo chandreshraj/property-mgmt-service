@@ -1,0 +1,54 @@
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.requests import Request
+
+from app.api import auth, search, tenants, tickets, vendors
+from app.core.config import settings
+from app.database.base import Base
+from app.database.session import engine
+
+app = FastAPI(title="Property Service", version="1.0.0")
+
+app.mount("/static", StaticFiles(directory="app/static"), name="static")
+
+TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
+
+
+@app.get("/", include_in_schema=False, response_class=HTMLResponse)
+async def index() -> HTMLResponse:
+    content = (TEMPLATES_DIR / "index.html").read_text(encoding="utf-8")
+    return HTMLResponse(content)
+
+
+app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
+app.include_router(tenants.router, prefix="/api/tenants", tags=["tenants"])
+app.include_router(tickets.router, prefix="/api/tickets", tags=["tickets"])
+app.include_router(vendors.router, prefix="/api/vendors", tags=["vendors"])
+app.include_router(search.router, prefix="/api/search", tags=["search"])
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    return JSONResponse(status_code=422, content={"detail": exc.errors()})
+
+
+@app.on_event("startup")
+async def startup_event():
+    # Ensure all models are imported so metadata includes every mapped table
+    import app.models  # noqa: F401
+
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+
+@app.get("/healthz")
+async def health_check():
+    return {
+        "status": "ok",
+        "app": "property-mgmt-service",
+        "environment": settings.environment,
+    }
