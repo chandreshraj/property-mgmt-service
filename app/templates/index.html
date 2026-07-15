@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Property Service</title>
+  <style>
+    :root {
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: #eef2ff; }
+    .page { max-width: 1280px; margin: 0 auto; padding: 24px; }
+    .header { display: flex; justify-content: space-between; align-items: center; gap: 18px; margin-bottom: 20px; }
+    .header h1 { margin: 0; font-size: 2rem; }
+    .header p { margin: 6px 0 0; color: #475569; }
+    .header button { border: none; background: #2563eb; color: #fff; border-radius: 12px; padding: 10px 18px; cursor: pointer; }
+    .main-grid { display: grid; gap: 20px; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 20px; padding: 24px; box-shadow: 0 18px 40px rgba(15,23,42,0.08); }
+    .card h2 { margin: 0 0 18px; font-size: 1.25rem; }
+    .tabs { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 24px; }
+    .tab { border: 1px solid #cbd5e1; border-radius: 999px; padding: 10px 18px; background: #fff; cursor:pointer; color:#334155; }
+    .tab.active { background: #2563eb; color: #fff; border-color: #2563eb; }
+    .form-group { margin-bottom: 16px; }
+    label { display: block; font-size: 0.95rem; margin-bottom: 8px; color: #475569; }
+    input, textarea, select { width: 100%; border-radius: 14px; border: 1px solid #cbd5e1; padding: 12px 14px; font-size: 1rem; background: #f8fafc; color: #0f172a; }
+    textarea { min-height: 120px; resize: vertical; }
+    button { border: none; border-radius: 14px; padding: 13px 18px; background: #2563eb; color: #fff; font-weight: 600; cursor: pointer; transition: transform .15s ease, background .15s ease; }
+    button:hover { transform: translateY(-1px); background: #1d4ed8; }
+    button:disabled { opacity: .6; cursor: not-allowed; transform: none; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+    .table-wrap { overflow-x:auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 920px; }
+    th, td { padding: 14px 16px; border-bottom: 1px solid #e2e8f0; text-align:left; }
+    th { background:#f8fafc; color:#475569; font-weight:700; }
+    td { color:#334155; }
+    .pill { display:inline-flex; align-items:center; justify-content:center; padding:8px 12px; border-radius:999px; background:#e0f2fe; color:#0369a1; font-size:.85rem; }
+    .hidden { display:none; }
+    .message { background:#f8fafc; border:1px solid #cbd5e1; border-radius:14px; padding:16px; white-space:pre-wrap; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="header">
+      <div>
+        <h1>Property Service</h1>
+        <p>Sign in and manage tickets, tenants, and search requests from one place.</p>
+      </div>
+      <button id="logoutBtn" class="hidden">Logout</button>
+    </header>
+
+    <section id="loginSection" class="card">
+      <h2>Login</h2>
+      <div class="grid-2">
+        <div>
+          <div class="form-group"><label>Email</label><input id="loginEmail" type="email" placeholder="tenant@example.com" /></div>
+          <div class="form-group"><label>Password</label><input id="loginPassword" type="password" placeholder="********" /></div>
+          <button id="loginBtn">Sign in</button>
+        </div>
+        <div>
+          <h2>Create account</h2>
+          <div class="form-group"><label>Email</label><input id="registerEmail" type="email" placeholder="newuser@example.com" /></div>
+          <div class="form-group"><label>Password</label><input id="registerPassword" type="password" placeholder="********" /></div>
+          <div class="form-group"><label>Role</label><select id="registerRole"><option value="TENANT">TENANT</option><option value="VENDOR">VENDOR</option><option value="ADMIN">ADMIN</option></select></div>
+          <button id="registerBtn">Register</button>
+        </div>
+      </div>
+      <div id="authOutput" class="message">Use the form to log in or register.</div>
+    </section>
+
+    <section id="appSection" class="hidden">
+      <div class="tabs">
+        <button class="tab active" data-view="ticketsView">Tickets</button>
+        <button class="tab" data-view="createTicketView">New Ticket</button>
+        <button class="tab" data-view="tenantView">Tenants</button>
+        <button class="tab" data-view="searchView">Search</button>
+      </div>
+
+      <section id="ticketsView" class="card view-panel">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:18px;">
+          <h2>Tickets</h2>
+          <button id="refreshTickets">Refresh</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>ID</th><th>Tenant</th><th>Title</th><th>Status</th><th>Category</th><th>Priority</th><th>Created</th></tr>
+            </thead>
+            <tbody id="ticketTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="createTicketView" class="card view-panel hidden">
+        <h2>New Ticket</h2>
+        <div class="form-group"><label>Tenant ID</label><input id="ticketTenantId" placeholder="Tenant UUID" /></div>
+        <div class="form-group"><label>Title</label><input id="ticketTitle" placeholder="Leaky faucet" /></div>
+        <div class="form-group"><label>Description</label><textarea id="ticketDescription" placeholder="Describe the issue"></textarea></div>
+        <div class="form-group"><label>Attachments</label><input id="ticketFiles" type="file" multiple accept="image/*" /></div>
+        <button id="createTicketBtn">Submit Ticket</button>
+        <div id="ticketOutput" class="message"></div>
+      </section>
+
+      <section id="tenantView" class="card view-panel hidden">
+        <h2>Tenants</h2>
+        <div class="form-group"><label>Name</label><input id="tenantName" placeholder="Tenant name" /></div>
+        <div class="form-group"><label>Email</label><input id="tenantEmail" placeholder="tenant@example.com" /></div>
+        <div class="form-group"><label>Phone</label><input id="tenantPhone" placeholder="Optional" /></div>
+        <div class="form-group"><label>Property Address</label><textarea id="tenantAddress" placeholder="Optional"></textarea></div>
+        <button id="createTenantBtn">Create Tenant</button>
+        <div id="tenantOutput" class="message"></div>
+        <div style="margin-top: 24px;"><h3>Tenant List</h3></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>ID</th><th>Name</th><th>Email</th><th>Phone</th><th>Address</th><th>Created</th></tr>
+            </thead>
+            <tbody id="tenantTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="searchView" class="card view-panel hidden">
+        <h2>Search</h2>
+        <div class="form-group"><label>Ticket ID</label><input id="searchTicketId" placeholder="Ticket UUID" /></div>
+        <div class="form-group"><label>Query</label><input id="searchQuery" placeholder="water leak" /></div>
+        <div class="form-group"><label>Category</label><input id="searchCategory" placeholder="PLUMBING" /></div>
+        <div class="form-group"><label>Status</label><select id="searchStatus"><option value="">Any</option><option value="OPEN">OPEN</option><option value="PROCESSING">PROCESSING</option><option value="ASSIGNED">ASSIGNED</option><option value="IN_PROGRESS">IN_PROGRESS</option><option value="WAITING_FOR_PARTS">WAITING_FOR_PARTS</option><option value="COMPLETED">COMPLETED</option><option value="CLOSED">CLOSED</option></select></div>
+        <button id="searchBtn">Run Search</button>
+        <div id="searchOutput" class="message">Search results will show here.</div>
+      </section>
+    </section>
+  </div>
+
+  <script>
+    const baseUrl = window.location.origin;
+    const loginSection = document.getElementById('loginSection');
+    const appSection = document.getElementById('appSection');
+    const logoutBtn = document.getElementById('logoutBtn');
+    const authOutput = document.getElementById('authOutput');
+    const ticketOutput = document.getElementById('ticketOutput');
+    const tenantOutput = document.getElementById('tenantOutput');
+    const searchOutput = document.getElementById('searchOutput');
+    const ticketTableBody = document.getElementById('ticketTableBody');
+    const tabs = Array.from(document.querySelectorAll('.tab'));
+    const tokenKey = 'property-maintenance-token';
+
+    const storedToken = localStorage.getItem(tokenKey) || '';
+    const tokenState = { value: storedToken };
+
+    function setView(viewId) {
+      document.querySelectorAll('.view-panel').forEach(el => el.classList.add('hidden'));
+      document.getElementById(viewId).classList.remove('hidden');
+      tabs.forEach(tab => tab.classList.toggle('active', tab.dataset.view === viewId));
+    }
+
+    function getAuthHeaders() {
+      const headers = { 'Content-Type': 'application/json' };
+      if (tokenState.value) headers.Authorization = `Bearer ${tokenState.value}`;
+      return headers;
+    }
+
+    async function apiRequest(path, method = 'GET', body = null) {
+      const response = await fetch(`${baseUrl}${path}`, {
+        method,
+        headers: getAuthHeaders(),
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const text = await response.text();
+      let data;
+      try { data = JSON.parse(text); } catch { data = text; }
+      if (!response.ok) throw new Error(typeof data === 'string' ? data : JSON.stringify(data));
+      return data;
+    }
+
+    function saveToken(token) {
+      tokenState.value = token;
+      localStorage.setItem(tokenKey, token);
+      updateUI();
+    }
+
+    function clearToken() {
+      tokenState.value = '';
+      localStorage.removeItem(tokenKey);
+      updateUI();
+    }
+
+    function updateUI() {
+      const loggedIn = Boolean(tokenState.value);
+      loginSection.classList.toggle('hidden', loggedIn);
+      appSection.classList.toggle('hidden', !loggedIn);
+      logoutBtn.classList.toggle('hidden', !loggedIn);
+      if (loggedIn) {
+        authOutput.textContent = 'Logged in. Use the tabs to navigate.';
+        setView('ticketsView');
+        fetchTickets();
+      }
+    }
+
+    async function login() {
+      const email = document.getElementById('loginEmail').value.trim();
+      const password = document.getElementById('loginPassword').value.trim();
+      if (!email || !password) {
+        authOutput.textContent = 'Email and password are required.';
+        return;
+      }
+      try {
+        const result = await apiRequest('/api/auth/login', 'POST', { email, password });
+        saveToken(result.access_token);
+        authOutput.textContent = 'Login successful.';
+      } catch (error) {
+        authOutput.textContent = `Login failed: ${error.message}`;
+      }
+    }
+
+    async function register() {
+      const email = document.getElementById('registerEmail').value.trim();
+      const password = document.getElementById('registerPassword').value.trim();
+      const role = document.getElementById('registerRole').value;
+      if (!email || !password) {
+        authOutput.textContent = 'Email and password are required.';
+        return;
+      }
+      try {
+        const result = await apiRequest('/api/auth/register', 'POST', { email, password, role });
+        saveToken(result.access_token);
+        authOutput.textContent = 'Registration successful.';
+      } catch (error) {
+        authOutput.textContent = `Registration failed: ${error.message}`;
+      }
+    }
+
+    async function fetchTickets() {
+      try {
+        const tickets = await apiRequest('/api/tickets/all');
+        tickets.sort((a, b) => {
+          const dateA = a.created_at ? new Date(a.created_at) : new Date(0);
+          const dateB = b.created_at ? new Date(b.created_at) : new Date(0);
+          return dateB - dateA;
+        });
+        ticketTableBody.innerHTML = tickets.map(ticket => `
+          <tr>
+            <td>${ticket.id}</td>
+            <td>${ticket.tenant_id}</td>
+            <td>${ticket.title}</td>
+            <td><span class="pill">${ticket.status}</span></td>
+            <td>${ticket.category ?? ''}</td>
+            <td>${ticket.priority ?? ''}</td>
+            <td>${ticket.created_at ? new Date(ticket.created_at).toLocaleString() : ''}</td>
+          </tr>
+        `).join('');
+      } catch (error) {
+        ticketTableBody.innerHTML = `<tr><td colspan="7">Unable to load tickets: ${error.message}</td></tr>`;
+      }
+    }
+
+    async function createTicket() {
+      const tenant_id = document.getElementById('ticketTenantId').value.trim();
+      const title = document.getElementById('ticketTitle').value.trim();
+      const description = document.getElementById('ticketDescription').value.trim();
+      const files = Array.from(document.getElementById('ticketFiles').files);
+      if (!tenant_id || !title || !description) {
+        ticketOutput.textContent = 'Tenant ID, title, and description are required.';
+        return;
+      }
+      try {
+        const images = await Promise.all(files.map((file, idx) => new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve({ filename: file.name || `image_${idx}.png`, content_type: file.type || 'application/octet-stream', data: reader.result.split(',')[1] });
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        })));
+        const result = await apiRequest('/api/tickets', 'POST', { tenant_id, title, description, images });
+        ticketOutput.textContent = JSON.stringify(result, null, 2);
+        fetchTickets();
+      } catch (error) {
+        ticketOutput.textContent = `Ticket creation failed: ${error.message}`;
+      }
+    }
+
+    async function createTenant() {
+      const name = document.getElementById('tenantName').value.trim();
+      const email = document.getElementById('tenantEmail').value.trim();
+      const phone = document.getElementById('tenantPhone').value.trim();
+      const property_address = document.getElementById('tenantAddress').value.trim();
+      if (!name || !email) {
+        tenantOutput.textContent = 'Name and email are required.';
+        return;
+      }
+      try {
+        const result = await apiRequest('/api/tenants', 'POST', { name, email, phone, property_address });
+        tenantOutput.textContent = JSON.stringify(result, null, 2);
+        fetchTenants();
+      } catch (error) {
+        tenantOutput.textContent = `Tenant creation failed: ${error.message}`;
+      }
+    }
+
+    async function fetchTenants() {
+      const tenantTableBody = document.getElementById('tenantTableBody');
+      try {
+        const tenants = await apiRequest('/api/tenants');
+        tenantTableBody.innerHTML = tenants.map(tenant => `
+          <tr>
+            <td>${tenant.id}</td>
+            <td>${tenant.name}</td>
+            <td>${tenant.email}</td>
+            <td>${tenant.phone ?? ''}</td>
+            <td>${tenant.property_address ?? ''}</td>
+            <td>${tenant.created_at ? new Date(tenant.created_at).toLocaleString() : ''}</td>
+          </tr>
+        `).join('');
+      } catch (error) {
+        tenantTableBody.innerHTML = `<tr><td colspan="6">Unable to load tenants: ${error.message}</td></tr>`;
+      }
+    }
+
+    async function searchTickets() {
+      const ticketId = document.getElementById('searchTicketId').value.trim();
+      const q = document.getElementById('searchQuery').value.trim();
+      const category = document.getElementById('searchCategory').value.trim();
+      const status = document.getElementById('searchStatus').value;
+      const params = new URLSearchParams();
+      if (ticketId) params.append('ticketid', ticketId);
+      if (q) params.append('q', q);
+      if (category) params.append('category', category);
+      if (status) params.append('status', status);
+      try {
+        const result = await apiRequest(`/api/search?${params.toString()}`);
+        searchOutput.textContent = JSON.stringify(result, null, 2);
+      } catch (error) {
+        searchOutput.textContent = `Search failed: ${error.message}`;
+      }
+    }
+
+    function attachTabHandlers() {
+      tabs.forEach(tab => tab.addEventListener('click', () => {
+        const view = tab.dataset.view;
+        setView(view);
+        if (view === 'tenantView') {
+          fetchTenants();
+        }
+        if (view === 'ticketsView') {
+          fetchTickets();
+        }
+      }));
+    }
+
+    document.getElementById('loginBtn').onclick = login;
+    document.getElementById('registerBtn').onclick = register;
+    document.getElementById('createTicketBtn').onclick = createTicket;
+    document.getElementById('createTenantBtn').onclick = createTenant;
+    document.getElementById('searchBtn').onclick = searchTickets;
+    document.getElementById('refreshTickets').onclick = fetchTickets;
+    logoutBtn.onclick = () => { clearToken(); authOutput.textContent = 'Logged out.'; };
+
+    attachTabHandlers();
+    updateUI();
+  </script>
+</body>
+</html>
