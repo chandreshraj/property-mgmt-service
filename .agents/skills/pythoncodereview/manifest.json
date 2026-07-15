@@ -1,0 +1,6 @@
+{
+  "name": "python-quality",
+  "version": "1.0.0",
+  "description": "Python formatting, linting and commit message generation",
+  "entry": "skill.md"
+}

@@ -1,0 +1,7 @@
+Classify urgency for a maintenance request.
+Return JSON only.
+Levels:
+CRITICAL
+HIGH
+MEDIUM
+LOW

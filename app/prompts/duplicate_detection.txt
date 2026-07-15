@@ -1,0 +1,6 @@
+Compare two maintenance requests.
+Return JSON only.
+{
+  same_issue: true/false,
+  confidence: 0-1
+}
