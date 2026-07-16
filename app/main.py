@@ -1,15 +1,23 @@
 from pathlib import Path
+import logging
 
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from starlette.requests import Request
 
 from app.api import auth, search, tenants, tickets, vendors
 from app.core.config import settings
 from app.database.base import Base
 from app.database.session import engine
+import app.metrics  # noqa: F401
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+)
 
 app = FastAPI(title="Property Service", version="1.0.0")
 
@@ -52,3 +60,8 @@ async def health_check():
         "app": "property-mgmt-service",
         "environment": settings.environment,
     }
+
+
+@app.get("/metrics", include_in_schema=False)
+async def metrics_endpoint() -> Response:
+    return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)

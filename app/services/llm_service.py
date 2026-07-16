@@ -1,8 +1,16 @@
 import json
+import logging
 import httpx
 from typing import Any
 
 from app.core.config import settings
+from app.metrics import (
+    LLM_REQUESTS_TOTAL,
+    LLM_REQUEST_DURATION_SECONDS,
+    LLM_REQUEST_ERRORS_TOTAL,
+)
+
+logger = logging.getLogger(__name__)
 
 
 class LLMService:
@@ -31,17 +39,27 @@ class LLMService:
         return self._parse_json(response)
 
     async def _invoke_model(self, model_name: str, prompt: str) -> str:
-        async with httpx.AsyncClient(timeout=60) as client:
-            response = await client.post(
-                f"{self.base_url}/v1/completions",
-                json={"model": model_name, "prompt": prompt, "max_tokens": 400, "temperature": 0.1},
-            )
-            response.raise_for_status()
-            data = response.json()
-            if choices := data.get("choices"):
-                first = choices[0]
-                return first.get("text", "")
-            return data.get("result", "")
+        with LLM_REQUEST_DURATION_SECONDS.labels(model=model_name, mode="async").time():
+            LLM_REQUESTS_TOTAL.labels(model=model_name, mode="async", status="started").inc()
+            try:
+                async with httpx.AsyncClient(timeout=60) as client:
+                    response = await client.post(
+                        f"{self.base_url}/v1/completions",
+                        json={"model": model_name, "prompt": prompt, "max_tokens": 400, "temperature": 0.1},
+                    )
+                    response.raise_for_status()
+                    data = response.json()
+                    if choices := data.get("choices"):
+                        first = choices[0]
+                        text = first.get("text", "")
+                    else:
+                        text = data.get("result", "")
+                    LLM_REQUESTS_TOTAL.labels(model=model_name, mode="async", status="success").inc()
+                    return text
+            except Exception as exc:
+                LLM_REQUEST_ERRORS_TOTAL.labels(model=model_name, mode="async").inc()
+                logger.exception("LLM async request failed for model %s", model_name)
+                raise
 
     def classify_ticket_sync(self, description: str) -> dict[str, str]:
         prompt = f"Classify this maintenance ticket description and return JSON only with category and priority:\n{description}\n"
@@ -65,17 +83,27 @@ class LLMService:
         return self._parse_json(response)
 
     def _invoke_model_sync(self, model_name: str, prompt: str) -> str:
-        with httpx.Client(timeout=60) as client:
-            response = client.post(
-                f"{self.base_url}/v1/completions",
-                json={"model": model_name, "prompt": prompt, "max_tokens": 400, "temperature": 0.1},
-            )
-            response.raise_for_status()
-            data = response.json()
-            if choices := data.get("choices"):
-                first = choices[0]
-                return first.get("text", "")
-            return data.get("result", "")
+        with LLM_REQUEST_DURATION_SECONDS.labels(model=model_name, mode="sync").time():
+            LLM_REQUESTS_TOTAL.labels(model=model_name, mode="sync", status="started").inc()
+            try:
+                with httpx.Client(timeout=60) as client:
+                    response = client.post(
+                        f"{self.base_url}/v1/completions",
+                        json={"model": model_name, "prompt": prompt, "max_tokens": 400, "temperature": 0.1},
+                    )
+                    response.raise_for_status()
+                    data = response.json()
+                    if choices := data.get("choices"):
+                        first = choices[0]
+                        text = first.get("text", "")
+                    else:
+                        text = data.get("result", "")
+                    LLM_REQUESTS_TOTAL.labels(model=model_name, mode="sync", status="success").inc()
+                    return text
+            except Exception as exc:
+                LLM_REQUEST_ERRORS_TOTAL.labels(model=model_name, mode="sync").inc()
+                logger.exception("LLM sync request failed for model %s", model_name)
+                raise
 
     def _parse_json(self, text: str) -> dict[str, Any]:
         try:

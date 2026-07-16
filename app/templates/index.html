@@ -274,6 +274,10 @@
         })));
         const result = await apiRequest('/api/tickets', 'POST', { tenant_id, title, description, images });
         ticketOutput.textContent = JSON.stringify(result, null, 2);
+        document.getElementById('ticketTenantId').value = '';
+        document.getElementById('ticketTitle').value = '';
+        document.getElementById('ticketDescription').value = '';
+        document.getElementById('ticketFiles').value = '';
         fetchTickets();
       } catch (error) {
         ticketOutput.textContent = `Ticket creation failed: ${error.message}`;

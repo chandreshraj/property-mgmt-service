@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from celery import Celery
 from sqlalchemy import select
 
@@ -11,6 +12,8 @@ from app.services.embedding_service import EmbeddingService
 from app.services.duplicate_service import DuplicateService
 from app.services.notification_service import NotificationService
 from app.vector.qdrant_client import QdrantService
+
+logger = logging.getLogger(__name__)
 
 celery_app = Celery(
     "ticket_ai_worker",
@@ -27,6 +30,7 @@ def _apply_analysis(ticket: Ticket, analysis: dict[str, str]) -> None:
 
 
 async def _process_ticket_ai(ticket_id: str, description: str) -> dict[str, str]:
+    logger.info("Starting AI ticket processing for %s", ticket_id)
     llm_service = LLMService()
     embedding_service = EmbeddingService()
     qdrant_service = QdrantService()
@@ -34,29 +38,51 @@ async def _process_ticket_ai(ticket_id: str, description: str) -> dict[str, str]
         repository = TicketRepository(session)
         ticket = await repository.get_by_id(ticket_id)
         if not ticket:
+            logger.warning("Ticket %s not found during AI processing", ticket_id)
             return {"status": "ticket_not_found"}
 
-        analysis = llm_service.classify_ticket_sync(description)
+        try:
+            analysis = llm_service.classify_ticket_sync(description)
+            logger.info("LLM analysis completed for %s: %s", ticket_id, analysis)
+        except Exception:
+            logger.exception("LLM analysis failed for ticket %s", ticket_id)
+            ticket.status = TicketStatus.OPEN
+            await repository.update(ticket)
+            return {"status": "llm_failure"}
+
         _apply_analysis(ticket, analysis)
         await repository.update(ticket)
 
-        embedding = embedding_service.embed_text_sync(description)
-        qdrant_service.upload_vectors([
-            {
-                "id": ticket_id,
-                "vector": embedding,
-                "payload": {"ticket_id": ticket_id, "description": description},
-            }
-        ])
+        try:
+            embedding = embedding_service.embed_text_sync(description)
+            logger.info("Embedding generated for %s, length=%s", ticket_id, len(embedding))
+        except Exception:
+            logger.exception("Embedding generation failed for ticket %s", ticket_id)
+            return {"status": "embedding_failure"}
+
+        try:
+            qdrant_service.upload_vectors([
+                {
+                    "id": ticket_id,
+                    "vector": embedding,
+                    "payload": {"ticket_id": ticket_id, "description": description},
+                }
+            ])
+            logger.info("Uploaded embedding for ticket %s to Qdrant", ticket_id)
+        except Exception:
+            logger.exception("Qdrant upload failed for ticket %s", ticket_id)
+            return {"status": "qdrant_upload_failure"}
 
         duplicate_service = DuplicateService(qdrant_service, llm_service)
         duplicate_id = await duplicate_service.detect_duplicate(ticket_id, description, embedding)
+        logger.info("Duplicate detection completed for %s, duplicate_id=%s", ticket_id, duplicate_id)
         if duplicate_id:
             ticket.status = TicketStatus.WAITING_FOR_PARTS
             await repository.update(ticket)
 
         notifier = NotificationService()
         notifier.send_ticket_created(ticket_id, "tenant@service.local")
+        logger.info("Ticket AI processing finished for %s", ticket_id)
 
         return {"status": "processed", "duplicate_ticket_id": duplicate_id}
 
