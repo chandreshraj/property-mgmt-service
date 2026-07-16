@@ -1,17 +1,18 @@
 import asyncio
 import logging
 from celery import Celery
-from sqlalchemy import select
 
 from app.core.config import settings
 from app.database.session import async_session
 from app.models.ticket import Ticket, TicketStatus
 from app.repositories.ticket_repository import TicketRepository
+from app.repositories.tenant_repository import TenantRepository
 from app.services.llm_service import LLMService
 from app.services.embedding_service import EmbeddingService
 from app.services.duplicate_service import DuplicateService
-from app.services.notification_service import NotificationService
+from app.services.vendor_service import VendorService
 from app.vector.qdrant_client import QdrantService
+from app.workers.notification_worker import send_notification
 
 logger = logging.getLogger(__name__)
 
@@ -36,10 +37,16 @@ async def _process_ticket_ai(ticket_id: str, description: str) -> dict[str, str]
     qdrant_service = QdrantService()
     async with async_session() as session:
         repository = TicketRepository(session)
+        tenant_repository = TenantRepository(session)
+        vendor_service = VendorService(session)
         ticket = await repository.get_by_id(ticket_id)
         if not ticket:
             logger.warning("Ticket %s not found during AI processing", ticket_id)
             return {"status": "ticket_not_found"}
+
+        tenant = await tenant_repository.get_by_id(ticket.tenant_id)
+        if not tenant:
+            logger.warning("Tenant %s not found for ticket %s", ticket.tenant_id, ticket_id)
 
         try:
             analysis = llm_service.classify_ticket_sync(description)
@@ -80,10 +87,26 @@ async def _process_ticket_ai(ticket_id: str, description: str) -> dict[str, str]
             ticket.status = TicketStatus.WAITING_FOR_PARTS
             await repository.update(ticket)
 
-        notifier = NotificationService()
-        notifier.send_ticket_created(ticket_id, "tenant@service.local")
-        logger.info("Ticket AI processing finished for %s", ticket_id)
+        available_vendor = await vendor_service.find_available_vendor(ticket.category)
+        if available_vendor:
+            ticket.vendor_id = available_vendor.id
+            ticket.status = TicketStatus.ASSIGNED
+            await repository.update(ticket)
+            await vendor_service.assign_vendor(available_vendor)
 
+            send_notification.delay(
+                "vendor_assigned",
+                {
+                    "ticket_id": ticket_id,
+                    "vendor_name": available_vendor.name,
+                    "vendor_email": available_vendor.email,
+                    "tenant_email": tenant.email if tenant else None,
+                },
+            )
+        else:
+            logger.info("No available vendor found for ticket %s", ticket_id)
+
+        logger.info("Ticket AI processing finished for %s", ticket_id)
         return {"status": "processed", "duplicate_ticket_id": duplicate_id}
 
 

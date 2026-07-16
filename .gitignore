@@ -83,6 +83,9 @@ package-lock.json
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
 
 # Generated files
 *.pyc
@@ -100,6 +103,9 @@ yarn-error.log*
 
 # Qdrant local persistence
 qdrant_storage/
+
+# Redis local persistence
+dump.rdb
 
 # SSH
 *.key

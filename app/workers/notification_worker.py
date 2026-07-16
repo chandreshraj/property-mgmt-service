@@ -21,5 +21,10 @@ def send_notification(event: str, payload: dict) -> dict[str, str]:
     elif event == "ticket_closed":
         notifier.send_ticket_closed(payload["ticket_id"])
     elif event == "vendor_assigned":
-        notifier.send_vendor_assigned(payload["ticket_id"], payload["vendor_name"])
+        notifier.send_vendor_assigned(
+            payload["ticket_id"],
+            payload["vendor_name"],
+            payload.get("vendor_email"),
+            payload.get("tenant_email"),
+        )
     return {"status": "sent"}

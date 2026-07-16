@@ -9,6 +9,7 @@ class Vendor(Base):
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     name = Column(String(200), nullable=False)
+    email = Column(String(255), nullable=True)
     category = Column(String(100), nullable=False)
     service_area = Column(String(200), nullable=True)
     rating = Column(Float, nullable=True)

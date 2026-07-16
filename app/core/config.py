@@ -1,4 +1,3 @@
-from pathlib import Path
 from pydantic import Field, validator
 from pydantic_settings import BaseSettings
 
@@ -18,6 +17,7 @@ class Settings(BaseSettings):
     jwt_secret_key: str = Field("supersecretjwtkey", env="JWT_SECRET_KEY")
     jwt_algorithm: str = Field("HS256", env="JWT_ALGORITHM")
     jwt_expire_minutes: int = Field(60 * 24, env="JWT_EXPIRE_MINUTES")
+    allowed_origins: list[str] = Field(["http://localhost:5173"], env="ALLOWED_ORIGINS")
 
     @validator("minio_endpoint")
     def normalize_minio_endpoint(cls, value: str) -> str:

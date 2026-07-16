@@ -3,7 +3,6 @@ from typing import Iterable
 from urllib.parse import urljoin
 
 from minio import Minio
-from minio.error import S3Error
 
 from app.core.config import settings
 

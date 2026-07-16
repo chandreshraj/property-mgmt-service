@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 import httpx
 from typing import Any
 
@@ -38,6 +39,16 @@ class LLMService:
         response = await self._invoke_model("qwen2.5:7b-instruct", prompt)
         return self._parse_json(response)
 
+    async def extract_image_description(self, image_base64: str, filename: str = "") -> str:
+        """Extract text and description from an image using vision-capable model."""
+        try:
+            prompt = f"Analyze this image from a maintenance ticket and extract any visible text, issues, damage, or problems shown. Filename: {filename}\nRespond with a clear, concise description of what you see."
+            response = await self._invoke_model("llava:latest", f"<image>\n{prompt}")
+            return response.strip() if response else ""
+        except Exception:
+            logger.warning(f"Failed to extract description from image {filename}, will skip image text extraction")
+            return ""
+
     async def _invoke_model(self, model_name: str, prompt: str) -> str:
         with LLM_REQUEST_DURATION_SECONDS.labels(model=model_name, mode="async").time():
             LLM_REQUESTS_TOTAL.labels(model=model_name, mode="async", status="started").inc()
@@ -56,7 +67,7 @@ class LLMService:
                         text = data.get("result", "")
                     LLM_REQUESTS_TOTAL.labels(model=model_name, mode="async", status="success").inc()
                     return text
-            except Exception as exc:
+            except Exception:
                 LLM_REQUEST_ERRORS_TOTAL.labels(model=model_name, mode="async").inc()
                 logger.exception("LLM async request failed for model %s", model_name)
                 raise
@@ -100,13 +111,29 @@ class LLMService:
                         text = data.get("result", "")
                     LLM_REQUESTS_TOTAL.labels(model=model_name, mode="sync", status="success").inc()
                     return text
-            except Exception as exc:
+            except Exception:
                 LLM_REQUEST_ERRORS_TOTAL.labels(model=model_name, mode="sync").inc()
                 logger.exception("LLM sync request failed for model %s", model_name)
                 raise
 
+    def _extract_json_block(self, text: str) -> str:
+        match = re.search(r"\{[\s\S]*\}", text)
+        return match.group(0) if match else text
+
+    def _extract_field(self, text: str, field: str, default: str) -> str:
+        pattern = re.compile(rf'"?{field}"?\s*[:=]\s*"?([^"\n,}}]+)"?', re.IGNORECASE)
+        match = pattern.search(text)
+        return match.group(1).strip() if match else default
+
     def _parse_json(self, text: str) -> dict[str, Any]:
-        try:
-            return json.loads(text.strip())
-        except Exception:
+        cleaned = text.strip()
+        if not cleaned:
             return {}
+
+        try:
+            return json.loads(cleaned)
+        except Exception:
+            try:
+                return json.loads(self._extract_json_block(cleaned))
+            except Exception:
+                return {}

@@ -1,6 +1,5 @@
 import hashlib
 from typing import Optional
-from uuid import UUID
 
 from app.core.security import create_access_token
 from app.models.user import User

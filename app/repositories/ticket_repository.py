@@ -1,7 +1,7 @@
 from typing import List, Optional
 from uuid import UUID
 
-from sqlalchemy import asc, select, and_
+from sqlalchemy import asc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -36,8 +36,10 @@ class TicketRepository:
         await self.session.refresh(ticket)
         return ticket
 
-    async def list(self, limit: int, cursor: UUID | None = None) -> List[Ticket]:
+    async def list(self, limit: int, cursor: UUID | None = None, tenant_id: str | None = None) -> List[Ticket]:
         statement = select(Ticket).options(selectinload(Ticket.images)).order_by(asc(Ticket.id)).limit(limit)
+        if tenant_id:
+            statement = statement.where(Ticket.tenant_id == tenant_id)
         if cursor:
             statement = statement.where(Ticket.id > cursor)
         result = await self.session.execute(statement)
